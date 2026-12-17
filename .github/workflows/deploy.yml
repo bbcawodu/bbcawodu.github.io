@@ -26,8 +26,8 @@ jobs:
       - name: Compare bbcawodu/portfolio@main SHA against live root version.json
         id: diff
         run: |
-          SOURCE_SHA=$(curl -fsSL https://api.github.com/repos/bbcawodu/portfolio/commits/main | node -e "const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.sha || "");")
-          LIVE_SHA=$(curl -fsSL https://bbcawodu.github.io/version.json 2>/dev/null | node -e "try { const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.commitSha || ""); } catch { console.log(""); }" || true)
+          SOURCE_SHA=$(curl -fsSL https://api.github.com/repos/bbcawodu/portfolio/commits/main | jq -r ".sha // empty")
+          LIVE_SHA=$(curl -fsSL https://bbcawodu.github.io/version.json 2>/dev/null | jq -r ".commitSha // empty" || true)
           echo "source_sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
           if [ "${{ github.event_name }}" != "schedule" ] || [ "${SOURCE_SHA}" != "${LIVE_SHA}" ]; then
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
