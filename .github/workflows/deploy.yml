@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
 
 permissions:
   contents: read
@@ -15,10 +17,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-freshness:
+    runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.diff.outputs.should_deploy }}
+      source_sha: ${{ steps.diff.outputs.source_sha }}
+    steps:
+      - name: Compare bbcawodu/portfolio@main SHA against live root version.json
+        id: diff
+        run: |
+          SOURCE_SHA=$(curl -fsSL https://api.github.com/repos/bbcawodu/portfolio/commits/main | node -e "const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.sha || "");")
+          LIVE_SHA=$(curl -fsSL https://bbcawodu.github.io/version.json 2>/dev/null | node -e "try { const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.commitSha || ""); } catch { console.log(""); }" || true)
+          echo "source_sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "${SOURCE_SHA}" != "${LIVE_SHA}" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check-freshness
+    if: needs.check-freshness.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout platform-agnostic portfolio source
+        id: portfolio_src
         uses: actions/checkout@v4
         with:
           repository: bbcawodu/portfolio
@@ -30,8 +53,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
-      - run: npx build-once-spa stamp-static --dist dist --platform github-pages --base-path /
+      - name: Build and verify with true source commit SHA
+        env:
+          GITHUB_SHA: ${{ steps.portfolio_src.outputs.commit }}
+        run: |
+          npm test
+          npx build-once-spa stamp-static --dist dist --platform github-pages --base-path /
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
