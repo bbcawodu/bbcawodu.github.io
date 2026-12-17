@@ -55,7 +55,7 @@ jobs:
       - run: npm run lint
       - name: Build and verify with true source commit SHA
         env:
-          GITHUB_SHA: ${{ steps.portfolio_src.outputs.commit }}
+          BUILD_COMMIT_SHA: ${{ steps.portfolio_src.outputs.commit }}
         run: |
           npm test
           npx build-once-spa stamp-static --dist dist --platform github-pages --base-path /
