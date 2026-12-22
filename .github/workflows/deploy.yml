@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  repository_dispatch:
+    types: [portfolio-updated]
   schedule:
     - cron: "*/30 * * * *"
 
@@ -74,3 +76,23 @@ jobs:
       - name: Deploy to GitHub Pages Root Domain
         id: deployment
         uses: actions/deploy-pages@v4
+
+  post-deploy-regression:
+    needs: [check-freshness, deploy]
+    if: needs.check-freshness.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bbcawodu/portfolio
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Verify live root domain (RFC-001 Section 10.12)
+        run: >-
+          node scripts/verify-live-origin.ts
+          --url https://bbcawodu.github.io/
+          --expected-sha "${{ needs.check-freshness.outputs.source_sha }}"
+          --retry-attempts 12
+          --retry-delay-ms 5000
